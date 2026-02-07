@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>温度计图生成工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></script>
+    <style>
+        /* 隐藏数字输入框的箭头 */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen overflow-hidden text-gray-800 font-sans">
+    <div id="app" class="flex h-full w-full">
+        <!-- 左侧配置栏 -->
+        <div class="w-[400px] flex-shrink-0 bg-white shadow-xl flex flex-col h-full z-10">
+            <div class="p-6 border-b border-gray-100">
+                <h1 class="text-xl font-bold text-gray-800 mb-1">📊 温度计图配置</h1>
+                <p class="text-xs text-gray-500">预算 vs 实际可视化工坊</p>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-6 space-y-6">
+                <!-- 基础配置 -->
+                <section class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">图片名称</label>
+                        <input 
+                            v-model="title" 
+                            type="text" 
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                            placeholder="请输入图表标题 (选填)"
+                        >
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">数值单位</label>
+                        <input 
+                            v-model="unit" 
+                            type="text" 
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                            placeholder="例如：万元"
+                        >
+                    </div>
+                </section>
+
+                <hr class="border-gray-100">
+
+                <!-- 项目列表 -->
+                <section>
+                    <div class="flex justify-between items-center mb-3">
+                        <label class="block text-sm font-medium text-gray-700">项目数据</label>
+                        <button 
+                            @click="addItem" 
+                            class="text-xs bg-blue-50 text-blue-600 px-2 py-1 rounded hover:bg-blue-100 transition-colors font-medium"
+                        >
+                            + 添加项目
+                        </button>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div v-for="(item, index) in items" :key="index" class="bg-gray-50 p-3 rounded-lg border border-gray-200 relative group transition-all hover:shadow-sm hover:border-blue-200">
+                            <!-- 删除按钮 (常驻显示) -->
+                            <button 
+                                @click="removeItem(index)" 
+                                class="absolute top-2 right-2 text-gray-400 hover:text-red-500 hover:bg-red-50 p-1 rounded transition-all"
+                                title="删除此项"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+
+                            <div class="space-y-2 pr-6">
+                                <input 
+                                    v-model="item.name" 
+                                    type="text" 
+                                    class="w-full px-2 py-1 bg-white border border-gray-200 rounded text-sm focus:outline-none focus:border-blue-400 placeholder-gray-400"
+                                    placeholder="项目名称 (如: 差旅费)"
+                                >
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div class="relative">
+                                        <label class="block text-[10px] text-gray-400 mb-0.5">预算</label>
+                                        <input 
+                                            v-model.number="item.budget" 
+                                            type="number" 
+                                            step="1"
+                                            @change="formatInteger(item, 'budget')"
+                                            class="w-full px-2 py-1 bg-white border border-gray-200 rounded text-sm focus:outline-none focus:border-blue-400 font-mono"
+                                            placeholder="0"
+                                        >
+                                    </div>
+                                    <div class="relative">
+                                        <label class="block text-[10px] text-gray-400 mb-0.5">实际</label>
+                                        <input 
+                                            v-model.number="item.actual" 
+                                            type="number" 
+                                            step="1"
+                                            @change="formatInteger(item, 'actual')"
+                                            class="w-full px-2 py-1 bg-white border border-gray-200 rounded text-sm focus:outline-none focus:border-blue-400 font-mono"
+                                            placeholder="0"
+                                        >
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div v-if="items.length === 0" class="text-center py-8 text-gray-400 text-sm bg-gray-50 rounded-lg border border-dashed border-gray-300">
+                        点击上方“+ 添加项目”开始
+                    </div>
+                </section>
+            </div>
+
+            <!-- 底部操作 -->
+            <div class="p-4 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
+                <span>共 {{ items.length }} 个项目</span>
+                <button @click="resetData" class="text-gray-400 hover:text-gray-600 underline">重置所有</button>
+            </div>
+        </div>
+
+        <!-- 右侧预览区 -->
+        <div class="flex-1 bg-[#E2E8F0] p-8 flex flex-col relative overflow-hidden">
+            <!-- 图表卡片 -->
+            <div class="flex-1 bg-[#F1F5F9] rounded-xl shadow-2xl p-6 flex flex-col relative overflow-hidden border border-white/50">
+                <!-- 导出按钮组 -->
+                <div class="absolute top-4 right-4 z-20 flex gap-2">
+                    <button 
+                        @click="downloadImage('png', null)" 
+                        class="bg-white/80 hover:bg-white text-gray-700 px-3 py-1.5 rounded-full shadow-sm border border-gray-200 text-sm font-medium transition-all flex items-center gap-2 backdrop-blur-sm"
+                        title="适合PPT插入，背景透明"
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        </svg>
+                        导出 PNG (透明)
+                    </button>
+                    <button 
+                        @click="downloadImage('jpeg', '#FFFFFF')" 
+                        class="bg-white/80 hover:bg-white text-gray-700 px-3 py-1.5 rounded-full shadow-sm border border-gray-200 text-sm font-medium transition-all flex items-center gap-2 backdrop-blur-sm"
+                        title="适合直接查看，白色背景"
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        </svg>
+                        导出 JPG (白底)
+                    </button>
+                </div>
+
+                <!-- ECharts 容器 -->
+                <div id="chart-main" class="w-full h-full"></div>
+            </div>
+            
+            <div class="mt-4 text-center text-gray-400 text-sm">
+                预览区域背景色为浅灰，以确保白色【预算柱】清晰可见
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, reactive, onMounted, watch, nextTick } = Vue;
+
+        createApp({
+            setup() {
+                // --- 1. 数据初始化与持久化逻辑 ---
+                const STORAGE_KEY = 'thermometer_chart_data_v1';
+                
+                // 默认初始数据
+                const defaultData = {
+                    title: '',
+                    unit: '万元',
+                    items: [
+                        { name: '人力成本', budget: 500, actual: 480 },
+                        { name: '市场推广', budget: 200, actual: 250 },
+                        { name: '研发设备', budget: 150, actual: 120 },
+                        { name: '差旅交通', budget: 80, actual: 95 }
+                    ]
+                };
+
+                // 尝试从 LocalStorage 读取
+                let savedData = null;
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw) savedData = JSON.parse(raw);
+                } catch (e) {
+                    console.error('读取缓存失败', e);
+                }
+
+                // 合并数据（优先使用缓存，否则使用默认）
+                const title = ref(savedData?.title ?? defaultData.title);
+                const unit = ref(savedData?.unit ?? defaultData.unit);
+                const items = ref(savedData?.items ?? defaultData.items);
+
+                // 监听变化并保存到 LocalStorage
+                watch([title, unit, items], () => {
+                    const dataToSave = {
+                        title: title.value,
+                        unit: unit.value,
+                        items: items.value
+                    };
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
+                    renderChart(); // 触发重绘
+                }, { deep: true });
+
+
+                let myChart = null;
+
+                // 颜色常量
+                const COLORS = {
+                    budget: '#E2E8F0', // 浅灰色 (Slate-200)
+                    actualSafe: '#A8E6CF', // 马卡龙浅绿 (实际 <= 预算)
+                    actualDanger: '#FF8B94', // 马卡龙浅红 (实际 > 预算)
+                    text: '#333333'
+                };
+
+                // 添加项目
+                const addItem = () => {
+                    items.value.push({ name: `项目 ${items.value.length + 1}`, budget: 0, actual: 0 });
+                };
+
+                // 删除项目
+                const removeItem = (index) => {
+                    items.value.splice(index, 1);
+                };
+
+                // 格式化为整数
+                const formatInteger = (item, field) => {
+                    if (item[field] === '' || item[field] === null) item[field] = 0;
+                    item[field] = Math.round(item[field]);
+                };
+
+                // 重置数据
+                const resetData = () => {
+                    if(confirm('确定要清空所有数据并恢复默认吗？这将清除缓存。')) {
+                        title.value = '';
+                        unit.value = '万元';
+                        items.value = [{ name: '项目 1', budget: 0, actual: 0 }];
+                        localStorage.removeItem(STORAGE_KEY);
+                    }
+                };
+
+                // 下载图片
+                const downloadImage = (type, bgColor) => {
+                    if (!myChart) return;
+                    
+                    // 如果是透明背景，给白色柱子加个临时边框，否则在白色背景上看不见
+                    if (bgColor === null) {
+                         myChart.setOption({
+                            series: [
+                                {
+                                    name: '预算', 
+                                    itemStyle: {
+                                        borderColor: '#94a3b8', 
+                                        borderWidth: 1
+                                    }
+                                }
+                            ]
+                        });
+                    }
+
+                    const url = myChart.getDataURL({
+                        type: type,
+                        pixelRatio: 2, // 高清
+                        backgroundColor: bgColor
+                    });
+                    
+                    // 恢复样式
+                    if (bgColor === null) {
+                         myChart.setOption({
+                            series: [
+                                {
+                                    name: '预算',
+                                    itemStyle: {
+                                        borderColor: 'transparent',
+                                        borderWidth: 0
+                                    }
+                                }
+                            ]
+                        });
+                    }
+                    
+                    const a = document.createElement('a');
+                    const ext = type === 'jpeg' ? 'jpg' : type;
+                    a.download = (title.value || '温度计图') + '.' + ext;
+                    a.href = url;
+                    a.click();
+                };
+
+                // 辅助函数：千分位格式化
+                const formatNumber = (num) => {
+                    return (num || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+                };
+
+                // 渲染图表
+                const renderChart = () => {
+                    if (!myChart) {
+                        const chartDom = document.getElementById('chart-main');
+                        if(!chartDom) return;
+                        myChart = echarts.init(chartDom);
+                        window.addEventListener('resize', () => myChart.resize());
+                    }
+
+                    // 准备数据
+                    const categoryData = items.value.map(i => i.name || '未命名');
+                    
+                    // --- 截断轴逻辑 ---
+                    const allValues = items.value.reduce((acc, i) => [...acc, i.budget, i.actual], []).filter(v => v > 0);
+                    const uniqueSorted = [...new Set(allValues)].sort((a, b) => b - a);
+
+                    let breakThreshold = Infinity; 
+                    let visualCapBase = 0; 
+                    let visualCapTop = 0; 
+                    let globalMax = uniqueSorted[0] || 0;
+                    let hugeMin = globalMax;
+
+                    let isTruncatedMode = false;
+                    for (let i = 0; i < uniqueSorted.length - 1; i++) {
+                        if (uniqueSorted[i] > uniqueSorted[i + 1] * 10) {
+                            isTruncatedMode = true;
+                            const normalMax = uniqueSorted[i + 1];
+                            hugeMin = uniqueSorted[i]; 
+                            breakThreshold = normalMax; 
+                            visualCapBase = normalMax * 1.25;
+                            visualCapTop = normalMax * 1.6;
+                            break;
+                        }
+                    }
+
+                    const getVisualValue = (val) => {
+                        if (!isTruncatedMode) return val;
+                        if (val <= breakThreshold) return val;
+                        const hugeRange = globalMax - hugeMin;
+                        if (hugeRange === 0) return visualCapBase;
+                        return visualCapBase + ((val - hugeMin) / hugeRange) * (visualCapTop - visualCapBase);
+                    };
+                    
+                    // 截断标记 SVG Path (波浪线)
+                    const breakMarkPath = 'path://M-10,0 L-5,5 L0,0 L5,5 L10,0 L15,5 L20,0';
+
+                    // 构造数据 Series Data
+                    const budgetData = items.value.map((i, index) => {
+                        const visual = getVisualValue(i.budget);
+                        const isTruncated = isTruncatedMode && i.budget > breakThreshold;
+                        return {
+                            value: visual,
+                            realValue: i.budget,
+                            itemStyle: { color: COLORS.budget },
+                            markPoint: isTruncated ? {
+                                symbol: breakMarkPath,
+                                symbolSize: [30, 10],
+                                symbolOffset: [0, -5],
+                                itemStyle: { color: '#94a3b8' },
+                                label: { show: false },
+                                coord: [index, visual] // 显式指定坐标，防止出现奇怪的默认图标
+                            } : undefined
+                        };
+                    });
+                    
+                    const actualData = items.value.map((i, index) => {
+                        const isOverBudget = i.actual > i.budget;
+                        const visual = getVisualValue(i.actual);
+                        const isTruncated = isTruncatedMode && i.actual > breakThreshold;
+                        return {
+                            value: visual,
+                            realValue: i.actual,
+                            itemStyle: {
+                                color: isOverBudget ? COLORS.actualDanger : COLORS.actualSafe
+                            },
+                            markPoint: isTruncated ? {
+                                symbol: breakMarkPath,
+                                symbolSize: [30, 10],
+                                symbolOffset: [0, -5],
+                                itemStyle: { color: isOverBudget ? '#ef4444' : '#22c55e' },
+                                label: { show: false },
+                                coord: [index, visual] // 显式指定坐标
+                            } : undefined
+                        };
+                    });
+
+                    // 构造 Series Config
+                    const barWidthActual = '30%'; 
+                    const barWidthBudget = '40%'; 
+
+                    // 提取 markPoint 数据
+                    const budgetMarkPoints = budgetData.filter(d => d.markPoint).map(d => d.markPoint);
+                    const actualMarkPoints = actualData.filter(d => d.markPoint).map(d => d.markPoint);
+
+                    const seriesList = [
+                        {
+                            name: '预算',
+                            type: 'bar',
+                            z: 1, 
+                            barWidth: barWidthBudget,
+                            barGap: '-90%',
+                            data: budgetData, // data 里只放 value 和 itemStyle，不再放 markPoint 配置，markPoint 配置在 series 层级统一管理
+                            itemStyle: {
+                                color: COLORS.budget,
+                                shadowColor: 'rgba(0, 0, 0, 0.05)',
+                                shadowBlur: 2,
+                                borderRadius: [4, 4, 0, 0]
+                            },
+                            label: {
+                                show: true,
+                                position: ['102%', '-10px'], // 定位到柱子右上角外侧，-10px 向上微调
+                                formatter: (p) => {
+                                    const val = p.data.realValue;
+                                    return `${formatNumber(val)} ${unit.value}`;
+                                },
+                                color: '#64748b', // 灰色
+                                fontWeight: 'bold',
+                                fontSize: 14
+                            },
+                            markPoint: {
+                                data: budgetMarkPoints,
+                                symbolSize: [30, 10],
+                                symbolOffset: [0, -8]
+                            }
+                        },
+                        {
+                            name: '实际',
+                            type: 'bar',
+                            z: 2, 
+                            barWidth: barWidthActual,
+                            data: actualData,
+                            itemStyle: {
+                                borderRadius: [2, 2, 0, 0]
+                            },
+                            label: {
+                                show: true,
+                                position: 'insideTop',
+                                formatter: (p) => formatNumber(p.data.realValue),
+                                color: '#000000',
+                                fontSize: 14,
+                                fontWeight: 'bold',
+                                distance: 10
+                            },
+                            markPoint: {
+                                data: actualMarkPoints,
+                                symbolSize: [30, 10],
+                                symbolOffset: [0, -8]
+                            }
+                        }
+                    ];
+
+                    if (isTruncatedMode) {
+                        seriesList.push({
+                            type: 'line',
+                            silent: true,
+                            z: 0,
+                            markLine: {
+                                symbol: ['none', 'none'],
+                                label: {
+                                    position: 'start',
+                                    formatter: '⚡ 数据断层',
+                                    color: '#94a3b8',
+                                    fontSize: 10
+                                },
+                                lineStyle: {
+                                    type: [5, 5], 
+                                    color: '#cbd5e1',
+                                    width: 1
+                                },
+                                data: [{ yAxis: breakThreshold * 1.15 }]
+                            }
+                        });
+                    }
+
+                    const option = {
+                        backgroundColor: '#F1F5F9',
+                        title: {
+                            text: title.value,
+                            left: 'center',
+                            top: 20,
+                            textStyle: {
+                                color: '#1e293b',
+                                fontSize: 24,
+                                fontWeight: 'bold'
+                            }
+                        },
+                        tooltip: {
+                            trigger: 'axis',
+                            axisPointer: { type: 'shadow' },
+                            formatter: function (params) {
+                                if (params[0].componentType === 'markLine') return '';
+                                
+                                let res = `<div class="font-bold mb-1">${params[0].name}</div>`;
+                                const budgetItem = params.find(p => p.seriesName === '预算');
+                                const actualItem = params.find(p => p.seriesName === '实际');
+                                
+                                const budgetVal = budgetItem ? budgetItem.data.realValue : 0;
+                                const actualVal = actualItem ? actualItem.data.realValue : 0;
+                                
+                                const diff = actualVal - budgetVal;
+                                const unitStr = unit.value;
+
+                                res += `<div style="color:#666">预算: ${formatNumber(budgetVal)} ${unitStr}</div>`;
+                                res += `<div style="color:${actualVal > budgetVal ? '#FF6F61' : '#4ade80'}">实际: ${formatNumber(actualVal)} ${unitStr}</div>`;
+                                res += `<div class="mt-1 pt-1 border-t border-gray-200 text-xs text-gray-400">差异: ${diff > 0 ? '+' : ''}${formatNumber(diff)} ${unitStr}</div>`;
+                                return res;
+                            }
+                        },
+                        legend: {
+                            bottom: 20,
+                            data: [
+                                { name: '预算', icon: 'roundRect' }, 
+                                { 
+                                    name: '实际', 
+                                    icon: 'image://data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMTIiIHZpZXdCb3g9IjAgMCAyNCAxMiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iMTIiIGhlaWdodD0iMTIiIGZpbGw9IiNBOEU2Q0YiLz48cmVjdCB4PSIxMiIgeT0iMCIgd2lkdGg9IjEyIiBoZWlnaHQ9IjEyIiBmaWxsPSIjRkY4Qjk0Ii8+PC9zdmc+' 
+                                }
+                            ],
+                            itemGap: 30
+                        },
+                        grid: {
+                            left: '5%',
+                            right: '5%',
+                            bottom: '10%',
+                            top: '15%',
+                            containLabel: true
+                        },
+                        xAxis: {
+                            type: 'category',
+                            data: categoryData,
+                            axisLine: { lineStyle: { color: '#94a3b8' } },
+                            axisLabel: { 
+                                color: '#475569',
+                                interval: 0,
+                                formatter: function (value) {
+                                    if(value.length > 5) return value.substring(0, 5) + '\n' + value.substring(5);
+                                    return value;
+                                }
+                            },
+                            axisTick: { alignWithLabel: true }
+                        },
+                        yAxis: {
+                            type: 'value',
+                            name: unit.value ? `单位: ${unit.value}` : '',
+                            nameTextStyle: { color: '#94a3b8', padding: [0, 0, 0, 10] },
+                            splitLine: { 
+                                show: !isTruncatedMode,
+                                lineStyle: { type: 'dashed', color: '#cbd5e1' }
+                            },
+                            axisLabel: { 
+                                color: '#64748b',
+                                formatter: isTruncatedMode ? (val) => val === 0 ? '0' : '' : undefined 
+                            },
+                            max: isTruncatedMode ? visualCapTop * 1.1 : undefined
+                        },
+                        series: seriesList
+                    };
+
+                    myChart.setOption(option, true);
+                };
+
+                onMounted(() => {
+                    nextTick(() => {
+                        renderChart();
+                    });
+                });
+
+                return {
+                    title,
+                    unit,
+                    items,
+                    addItem,
+                    removeItem,
+                    formatInteger,
+                    resetData,
+                    downloadImage
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
